@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"runtime"
 
-	"github.com/labstack/echo/v5"
+	"github.com/ZxwyProject/echo/v5"
 )
 
 // RecoverConfig defines the config for Recover middleware.

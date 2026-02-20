@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/labstack/echo/v5"
+	"github.com/ZxwyProject/echo/v5"
 )
 
 // Skipper defines a function to skip middleware. Returning true skips processing the middleware.

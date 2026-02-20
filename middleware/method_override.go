@@ -6,7 +6,7 @@ package middleware
 import (
 	"net/http"
 
-	"github.com/labstack/echo/v5"
+	"github.com/ZxwyProject/echo/v5"
 )
 
 // MethodOverrideConfig defines the config for MethodOverride middleware.

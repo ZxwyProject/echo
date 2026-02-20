@@ -6,7 +6,7 @@
 package main
 
 import (
-  "github.com/labstack/echo/v5"
+  "github.com/ZxwyProject/echo/v5"
   "net/http"
   "net/http/httptest"
   "testing"

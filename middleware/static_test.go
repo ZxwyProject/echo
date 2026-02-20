@@ -11,7 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/labstack/echo/v5"
+	"github.com/ZxwyProject/echo/v5"
 	"github.com/stretchr/testify/assert"
 )
 

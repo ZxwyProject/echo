@@ -517,7 +517,7 @@ Top-level binding functions that work with `*Context`.
 ### 12. **New echotest Package**
 
 ```go
-package echotest // import "github.com/labstack/echo/v5/echotest"
+package echotest // import "github.com/ZxwyProject/echo/v5/echotest"
 
 func LoadBytes(t *testing.T, name string, opts ...loadBytesOpts) []byte
 func TrimNewlineEnd(bytes []byte) []byte

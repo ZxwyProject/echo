@@ -61,7 +61,7 @@ Click [here](https://github.com/sponsors/labstack) for more information on spons
 
 ```sh
 // go get github.com/labstack/echo/{version}
-go get github.com/labstack/echo/v5
+go get github.com/ZxwyProject/echo/v5
 ```
 Latest version of Echo supports last four Go major [releases](https://go.dev/doc/devel/release) and might work with older versions.
 
@@ -72,8 +72,8 @@ Latest version of Echo supports last four Go major [releases](https://go.dev/doc
 package main
 
 import (
-  "github.com/labstack/echo/v5"
-  "github.com/labstack/echo/v5/middleware"
+  "github.com/ZxwyProject/echo/v5"
+  "github.com/ZxwyProject/echo/v5/middleware"
   "log/slog"
   "net/http"
 )

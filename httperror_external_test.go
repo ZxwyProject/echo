@@ -7,9 +7,10 @@ package echo_test
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/labstack/echo/v5"
 	"net/http"
 	"net/http/httptest"
+
+	"github.com/ZxwyProject/echo/v5"
 )
 
 func ExampleDefaultHTTPErrorHandler() {
