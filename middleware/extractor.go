@@ -127,7 +127,7 @@ func valuesFromHeader(header string, valuePrefix string, limit uint) ValuesExtra
 		limit = 1
 	}
 	return func(c *echo.Context) ([]string, ExtractorSource, error) {
-		values := c.Request().Header.Values(header)
+		values := c.Request().Header[header]
 		if len(values) == 0 {
 			return nil, ExtractorSourceHeader, errHeaderExtractorValueMissing
 		}

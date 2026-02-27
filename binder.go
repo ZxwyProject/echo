@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ZxwyProject/echo/v5/patch"
 )
 
 /**
@@ -335,7 +337,7 @@ func (b *ValueBinder) JSONUnmarshaler(sourceParam string, dest json.Unmarshaler)
 		return b
 	}
 
-	if err := dest.UnmarshalJSON([]byte(tmp)); err != nil {
+	if err := dest.UnmarshalJSON(patch.StringToBytes(tmp)); err != nil {
 		b.setError(b.ErrorFunc(sourceParam, []string{tmp}, "failed to bind field value to json.Unmarshaler interface", err))
 	}
 	return b
@@ -354,7 +356,7 @@ func (b *ValueBinder) MustJSONUnmarshaler(sourceParam string, dest json.Unmarsha
 		return b
 	}
 
-	if err := dest.UnmarshalJSON([]byte(tmp)); err != nil {
+	if err := dest.UnmarshalJSON(patch.StringToBytes(tmp)); err != nil {
 		b.setError(b.ErrorFunc(sourceParam, []string{tmp}, "failed to bind field value to json.Unmarshaler interface", err))
 	}
 	return b
@@ -371,7 +373,7 @@ func (b *ValueBinder) TextUnmarshaler(sourceParam string, dest encoding.TextUnma
 		return b
 	}
 
-	if err := dest.UnmarshalText([]byte(tmp)); err != nil {
+	if err := dest.UnmarshalText(patch.StringToBytes(tmp)); err != nil {
 		b.setError(b.ErrorFunc(sourceParam, []string{tmp}, "failed to bind field value to encoding.TextUnmarshaler interface", err))
 	}
 	return b
@@ -390,7 +392,7 @@ func (b *ValueBinder) MustTextUnmarshaler(sourceParam string, dest encoding.Text
 		return b
 	}
 
-	if err := dest.UnmarshalText([]byte(tmp)); err != nil {
+	if err := dest.UnmarshalText(patch.StringToBytes(tmp)); err != nil {
 		b.setError(b.ErrorFunc(sourceParam, []string{tmp}, "failed to bind field value to encoding.TextUnmarshaler interface", err))
 	}
 	return b

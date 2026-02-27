@@ -73,8 +73,13 @@ func (config MethodOverrideConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 // MethodFromHeader is a `MethodOverrideGetter` that gets overridden method from
 // the request header.
 func MethodFromHeader(header string) MethodOverrideGetter {
+	header = http.CanonicalHeaderKey(header)
 	return func(c *echo.Context) string {
-		return c.Request().Header.Get(header)
+		h := c.Request().Header[header]
+		if len(h) != 0 {
+			return h[0]
+		}
+		return ""
 	}
 }
 

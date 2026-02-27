@@ -145,6 +145,23 @@ const (
 	MIMEOctetStream                      = "application/octet-stream"
 )
 
+var (
+	MIMEApplicationJSONVal                  = []string{MIMEApplicationJSON}
+	MIMEApplicationJSONCharsetUTF8Val       = []string{MIMEApplicationJSONCharsetUTF8}
+	MIMEApplicationJavaScriptVal            = []string{MIMEApplicationJavaScript}
+	MIMEApplicationJavaScriptCharsetUTF8Val = []string{MIMEApplicationJavaScriptCharsetUTF8}
+	MIMEApplicationXMLVal                   = []string{MIMEApplicationXML}
+	MIMEApplicationXMLCharsetUTF8Val        = []string{MIMEApplicationXMLCharsetUTF8}
+	MIMEApplicationFormVal                  = []string{MIMEApplicationForm}
+	MIMEApplicationMsgpackVal               = []string{MIMEApplicationMsgpack}
+	MIMETextHTMLVal                         = []string{MIMETextHTML}
+	MIMETextHTMLCharsetUTF8Val              = []string{MIMETextHTMLCharsetUTF8}
+	MIMETextPlainVal                        = []string{MIMETextPlain}
+	MIMETextPlainCharsetUTF8Val             = []string{MIMETextPlainCharsetUTF8}
+	MIMEMultipartFormVal                    = []string{MIMEMultipartForm}
+	MIMEOctetStreamVal                      = []string{MIMEOctetStream}
+)
+
 const (
 	charsetUTF8 = "charset=UTF-8"
 	// PROPFIND Method can be used on collection and property resources.
@@ -180,7 +197,7 @@ const (
 	HeaderRetryAfter          = "Retry-After"
 	HeaderUpgrade             = "Upgrade"
 	HeaderVary                = "Vary"
-	HeaderWWWAuthenticate     = "WWW-Authenticate"
+	HeaderWWWAuthenticate     = "Www-Authenticate"
 	HeaderXForwardedFor       = "X-Forwarded-For"
 	HeaderXForwardedProto     = "X-Forwarded-Proto"
 	HeaderXForwardedProtocol  = "X-Forwarded-Protocol"
@@ -212,7 +229,7 @@ const (
 	// Security
 	HeaderStrictTransportSecurity         = "Strict-Transport-Security"
 	HeaderXContentTypeOptions             = "X-Content-Type-Options"
-	HeaderXXSSProtection                  = "X-XSS-Protection"
+	HeaderXXSSProtection                  = "X-Xss-Protection"
 	HeaderXFrameOptions                   = "X-Frame-Options"
 	HeaderContentSecurityPolicy           = "Content-Security-Policy"
 	HeaderContentSecurityPolicyReportOnly = "Content-Security-Policy-Report-Only"

@@ -149,7 +149,7 @@ func (config BasicAuthConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			}
 
 			// Need to return `401` for browsers to pop-up login box.
-			c.Response().Header().Set(echo.HeaderWWWAuthenticate, basic+" realm="+realm)
+			c.Response().Header()[echo.HeaderWWWAuthenticate] = []string{basic + " realm=" + realm}
 			return echo.ErrUnauthorized
 		}
 	}, nil

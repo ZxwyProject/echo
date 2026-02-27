@@ -4,6 +4,8 @@
 package middleware
 
 import (
+	"net/textproto"
+
 	"github.com/ZxwyProject/echo/v5"
 )
 
@@ -48,6 +50,8 @@ func (config RequestIDConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 	}
 	if config.TargetHeader == "" {
 		config.TargetHeader = echo.HeaderXRequestID
+	} else {
+		config.TargetHeader = textproto.CanonicalMIMEHeaderKey(config.TargetHeader)
 	}
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
@@ -56,15 +60,14 @@ func (config RequestIDConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 				return next(c)
 			}
 
-			req := c.Request()
-			res := c.Response()
-			rid := req.Header.Get(config.TargetHeader)
-			if rid == "" {
-				rid = config.Generator()
+			rid := c.Request().Header[config.TargetHeader]
+			if len(rid) == 0 || rid[0] == "" {
+				rid = []string{config.Generator()}
 			}
-			res.Header().Set(config.TargetHeader, rid)
+			c.Response().Header()[config.TargetHeader] = rid
+
 			if config.RequestIDHandler != nil {
-				config.RequestIDHandler(c, rid)
+				config.RequestIDHandler(c, rid[0])
 			}
 
 			return next(c)

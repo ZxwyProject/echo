@@ -7,7 +7,6 @@ import (
 	stdContext "context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -18,7 +17,7 @@ import (
 )
 
 const (
-	banner = "Echo (v%s). High performance, minimalist Go web framework https://echo.labstack.com"
+	bannerText = "Echo (v" + Version + "). High performance, minimalist Go web framework https://echo.labstack.com"
 )
 
 // StartConfig is for creating configured http.Server instance to start serve http(s) requests with given Echo instance
@@ -133,7 +132,6 @@ func (sc StartConfig) start(ctx stdContext.Context, h http.Handler) error {
 		}
 	}
 	if !sc.HideBanner {
-		bannerText := fmt.Sprintf(banner, Version)
 		logger.Info(bannerText, "version", Version)
 	}
 	if !sc.HidePort {

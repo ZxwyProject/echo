@@ -762,7 +762,7 @@ var methodNotAllowedHandler = func(c *Context) error {
 	// response and MAY do so in any other response. For disabled resources an empty Allow header may be returned
 	routerAllowMethods, ok := c.Get(ContextKeyHeaderAllow).(string)
 	if ok && routerAllowMethods != "" {
-		c.Response().Header().Set(HeaderAllow, routerAllowMethods)
+		c.response.Header()[HeaderAllow] = []string{routerAllowMethods}
 	}
 	return ErrMethodNotAllowed
 }
@@ -775,7 +775,7 @@ var optionsMethodHandler = func(c *Context) error {
 	// response and MAY do so in any other response. For disabled resources an empty Allow header may be returned
 	routerAllowMethods, ok := c.Get(ContextKeyHeaderAllow).(string)
 	if ok && routerAllowMethods != "" {
-		c.Response().Header().Set(HeaderAllow, routerAllowMethods)
+		c.response.Header()[HeaderAllow] = []string{routerAllowMethods}
 	}
 	return c.NoContent(http.StatusNoContent)
 }

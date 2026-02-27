@@ -4,7 +4,7 @@
 package middleware
 
 import (
-	"fmt"
+	"strconv"
 
 	"github.com/ZxwyProject/echo/v5"
 )
@@ -104,43 +104,74 @@ func (config SecureConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 		config.Skipper = DefaultSecureConfig.Skipper
 	}
 
+	// Caches
+	var xssProtection, contentTypeNosniff, xFrameOptions, contentSecurityPolicy, referrerPolicy, strictTransportSecurity []string
+
+	if config.XSSProtection != "" {
+		xssProtection = []string{config.XSSProtection}
+	}
+	if config.ContentTypeNosniff != "" {
+		contentTypeNosniff = []string{config.ContentTypeNosniff}
+	}
+	if config.XFrameOptions != "" {
+		xFrameOptions = []string{config.XFrameOptions}
+	}
+
+	if config.ContentSecurityPolicy != "" {
+		contentSecurityPolicy = []string{config.ContentSecurityPolicy}
+	}
+	if config.ReferrerPolicy != "" {
+		referrerPolicy = []string{config.ReferrerPolicy}
+	}
+
+	if config.HSTSMaxAge != 0 {
+		var subdomains string
+		if !config.HSTSExcludeSubdomains {
+			subdomains = "; includeSubdomains"
+		}
+		if config.HSTSPreloadEnabled {
+			subdomains = subdomains + "; preload"
+		}
+		strictTransportSecurity = []string{
+			"max-age=" + strconv.Itoa(config.HSTSMaxAge) + subdomains,
+		}
+	}
+
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			if config.Skipper(c) {
 				return next(c)
 			}
 
-			req := c.Request()
-			res := c.Response()
+			resHeader := c.Response().Header()
 
-			if config.XSSProtection != "" {
-				res.Header().Set(echo.HeaderXXSSProtection, config.XSSProtection)
+			if xssProtection != nil {
+				resHeader[echo.HeaderXXSSProtection] = xssProtection
 			}
-			if config.ContentTypeNosniff != "" {
-				res.Header().Set(echo.HeaderXContentTypeOptions, config.ContentTypeNosniff)
+			if contentTypeNosniff != nil {
+				resHeader[echo.HeaderXContentTypeOptions] = contentTypeNosniff
 			}
-			if config.XFrameOptions != "" {
-				res.Header().Set(echo.HeaderXFrameOptions, config.XFrameOptions)
+			if xFrameOptions != nil {
+				resHeader[echo.HeaderXFrameOptions] = xFrameOptions
 			}
-			if (c.IsTLS() || (req.Header.Get(echo.HeaderXForwardedProto) == "https")) && config.HSTSMaxAge != 0 {
-				subdomains := ""
-				if !config.HSTSExcludeSubdomains {
-					subdomains = "; includeSubdomains"
+
+			if strictTransportSecurity != nil {
+				if c.IsTLS() {
+					resHeader[echo.HeaderStrictTransportSecurity] = strictTransportSecurity
+				} else if h := c.Request().Header[echo.HeaderXForwardedProto]; len(h) != 0 && h[0] == "https" {
+					resHeader[echo.HeaderStrictTransportSecurity] = strictTransportSecurity
 				}
-				if config.HSTSPreloadEnabled {
-					subdomains = fmt.Sprintf("%s; preload", subdomains)
-				}
-				res.Header().Set(echo.HeaderStrictTransportSecurity, fmt.Sprintf("max-age=%d%s", config.HSTSMaxAge, subdomains))
 			}
-			if config.ContentSecurityPolicy != "" {
+
+			if contentSecurityPolicy != nil {
 				if config.CSPReportOnly {
-					res.Header().Set(echo.HeaderContentSecurityPolicyReportOnly, config.ContentSecurityPolicy)
+					resHeader[echo.HeaderContentSecurityPolicyReportOnly] = contentSecurityPolicy
 				} else {
-					res.Header().Set(echo.HeaderContentSecurityPolicy, config.ContentSecurityPolicy)
+					resHeader[echo.HeaderContentSecurityPolicy] = contentSecurityPolicy
 				}
 			}
-			if config.ReferrerPolicy != "" {
-				res.Header().Set(echo.HeaderReferrerPolicy, config.ReferrerPolicy)
+			if referrerPolicy != nil {
+				resHeader[echo.HeaderReferrerPolicy] = referrerPolicy
 			}
 			return next(c)
 		}

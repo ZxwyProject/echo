@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ZxwyProject/echo/v5"
+	"github.com/ZxwyProject/echo/v5/patch"
 )
 
 // CSRFUsingSecFetchSite is a context key for CSRF middleware what is set when the client browser is using Sec-Fetch-Site
@@ -244,7 +245,8 @@ func (config CSRFConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			c.Set(config.ContextKey, token)
 
 			// Protect clients from caching the response
-			c.Response().Header().Add(echo.HeaderVary, echo.HeaderCookie)
+			header := c.Response().Header()
+			header[echo.HeaderVary] = append(header[echo.HeaderVary], echo.HeaderCookie)
 
 			return next(c)
 		}
@@ -252,37 +254,40 @@ func (config CSRFConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 }
 
 func validateCSRFToken(token, clientToken string) bool {
-	return subtle.ConstantTimeCompare([]byte(token), []byte(clientToken)) == 1
+	return subtle.ConstantTimeCompare(patch.StringToBytes(token), patch.StringToBytes(clientToken)) == 1
 }
 
 var safeMethods = []string{http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace}
 
 func (config CSRFConfig) checkSecFetchSiteRequest(c *echo.Context) (bool, error) {
+	req := c.Request()
+	reqHeader := req.Header
+
 	// https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#fetch-metadata-headers
 	// Sec-Fetch-Site values are:
 	// - `same-origin` 	exact origin match - allow always
 	// - `same-site` 		same registrable domain (subdomain and/or different port) - block, unless explicitly trusted
 	// - `cross-site`		request originates from different site - block, unless explicitly trusted
 	// - `none`					direct navigation (URL bar, bookmark) - allow always
-	secFetchSite := c.Request().Header.Get(echo.HeaderSecFetchSite)
-	if secFetchSite == "" {
+	secFetchSite := reqHeader[echo.HeaderSecFetchSite]
+	if len(secFetchSite) == 0 || secFetchSite[0] == "" {
 		return false, nil
 	}
 
 	if len(config.TrustedOrigins) > 0 {
 		// trusted sites ala OAuth callbacks etc. should be let through
-		origin := c.Request().Header.Get(echo.HeaderOrigin)
-		if origin != "" {
+		origin := reqHeader[echo.HeaderOrigin]
+		if len(origin) != 0 && origin[0] != "" {
 			for _, trustedOrigin := range config.TrustedOrigins {
-				if strings.EqualFold(origin, trustedOrigin) {
+				if strings.EqualFold(origin[0], trustedOrigin) {
 					return true, nil
 				}
 			}
 		}
 	}
-	isSafe := slices.Contains(safeMethods, c.Request().Method)
+	isSafe := slices.Contains(safeMethods, req.Method)
 	if !isSafe { // for state-changing request check SecFetchSite value
-		isSafe = secFetchSite == "same-origin" || secFetchSite == "none"
+		isSafe = secFetchSite[0] == "same-origin" || secFetchSite[0] == "none"
 	}
 
 	if isSafe {
@@ -300,7 +305,7 @@ func (config CSRFConfig) checkSecFetchSiteRequest(c *echo.Context) (bool, error)
 		return config.AllowSecFetchSiteFunc(c)
 	}
 
-	if secFetchSite == "same-site" {
+	if secFetchSite[0] == "same-site" {
 		return false, echo.NewHTTPError(http.StatusForbidden, "same-site request blocked by CSRF")
 	}
 	return false, echo.NewHTTPError(http.StatusForbidden, "cross-site request blocked by CSRF")

@@ -13,11 +13,13 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/ZxwyProject/echo/v5"
+	"github.com/ZxwyProject/echo/v5/patch"
 )
 
 // StaticConfig defines the config for Static middleware.
@@ -62,77 +64,7 @@ type StaticConfig struct {
 	DirectoryListTemplate string
 }
 
-const directoryListHTMLTemplate = `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="X-UA-Compatible" content="ie=edge">
-  <title>{{ .Name }}</title>
-  <style>
-    body {
-			font-family: Menlo, Consolas, monospace;
-			padding: 48px;
-		}
-		header {
-			padding: 4px 16px;
-			font-size: 24px;
-		}
-    ul {
-			list-style-type: none;
-			margin: 0;
-    	padding: 20px 0 0 0;
-			display: flex;
-			flex-wrap: wrap;
-    }
-    li {
-			width: 300px;
-			padding: 16px;
-		}
-		li a {
-			display: block;
-			overflow: hidden;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			text-decoration: none;
-			transition: opacity 0.25s;
-		}
-		li span {
-			color: #707070;
-			font-size: 12px;
-		}
-		li a:hover {
-			opacity: 0.50;
-		}
-		.dir {
-			color: #E91E63;
-		}
-		.file {
-			color: #673AB7;
-		}
-  </style>
-</head>
-<body>
-	<header>
-		{{ .Name }}
-	</header>
-	<ul>
-		{{ range .Files }}
-		<li>
-		{{ if .Dir }}
-			{{ $name := print .Name "/" }}
-			<a class="dir" href="{{ $name }}">{{ $name }}</a>
-			{{ else }}
-			<a class="file" href="{{ .Name }}">{{ .Name }}</a>
-			<span>{{ .Size }}</span>
-		{{ end }}
-		</li>
-		{{ end }}
-  </ul>
-</body>
-</html>
-`
+const directoryListHTMLTemplate = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="X-UA-Compatible" content="ie=edge"><title>{{.Name}}</title><style>body{font-family:Menlo,Consolas,monospace}header{padding:4px 16px;font-size:24px}ul{list-style-type:none;margin:0;padding:20px 8px;display:flex;flex-wrap:wrap}li{width:300px;padding:8px}li a{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-decoration:none;transition:opacity .25s}li span{color:#707070;font-size:12px}li a:hover{opacity:.5}.dir{color:#e91e63}.file{color:#673ab7}footer{padding:4px 16px;font-size:12px}</style></head><body><header>{{.Name}}</header><ul><li><a class="dir" href="../">../</a><span>parent</span></li>{{range .Files}}<li>{{if .Dir}}{{$name := print .Name "/"}}<a class="dir" href="{{enc $name}}">{{$name}}</a><span>dir</span>{{else}}<a class="file" href="{{enc .Name}}">{{.Name}}</a><span>{{.Size}}</span>{{end}}</li>{{end}}</ul><footer>Echo (v` + echo.Version + `).</footer></body></html>`
 
 // DefaultStaticConfig is the default Static middleware config.
 var DefaultStaticConfig = StaticConfig{
@@ -171,7 +103,11 @@ func (config StaticConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 		config.DirectoryListTemplate = directoryListHTMLTemplate
 	}
 
-	dirListTemplate, tErr := template.New("index").Parse(config.DirectoryListTemplate)
+	dirListTemplate, tErr := template.New("index").Funcs(map[string]any{
+		"enc": func(a string) string {
+			return strings.ReplaceAll(a, "#", "%23") // escape
+		},
+	}).Parse(config.DirectoryListTemplate)
 	if tErr != nil {
 		return nil, fmt.Errorf("echo static middleware directory list template parsing error: %w", tErr)
 	}
@@ -302,21 +238,28 @@ func serveFile(c *echo.Context, file fs.File, info os.FileInfo) error {
 }
 
 func listDir(t *template.Template, pathInFs string, filesystem fs.FS, res http.ResponseWriter) error {
-	files, err := fs.ReadDir(filesystem, pathInFs)
+	files, err := patch.ReadDirUnsorted(filesystem, pathInFs)
 	if err != nil {
 		return fmt.Errorf("static middleware failed to read directory for listing: %w", err)
 	}
 
-	// Create directory index
-	res.Header().Set(echo.HeaderContentType, echo.MIMETextHTMLCharsetUTF8)
-	data := struct {
-		Name  string
-		Files []any
-	}{
-		Name: pathInFs,
+	type dataFile struct {
+		Name string
+		Dir  bool
+		Size string
 	}
 
-	for _, f := range files {
+	// Create directory index
+	res.Header()[echo.HeaderContentType] = echo.MIMETextHTMLCharsetUTF8Val
+	data := struct {
+		Name  string
+		Files []dataFile
+	}{
+		Name:  "Index of: " + pathInFs,
+		Files: make([]dataFile, len(files)),
+	}
+
+	for i, f := range files {
 		var size int64
 		if !f.IsDir() {
 			info, err := f.Info()
@@ -326,19 +269,23 @@ func listDir(t *template.Template, pathInFs string, filesystem fs.FS, res http.R
 			size = info.Size()
 		}
 
-		data.Files = append(data.Files, struct {
-			Name string
-			Dir  bool
-			Size string
-		}{f.Name(), f.IsDir(), format(size)})
+		data.Files[i] = dataFile{f.Name(), f.IsDir(), FormatSize(size)}
 	}
+
+	// Sort directories before files, and sort entries of the same type by name.
+	slices.SortFunc(data.Files, func(a, b dataFile) int {
+		if (a.Dir && !b.Dir) || (a.Dir == b.Dir && a.Name < b.Name) {
+			return -1
+		}
+		return 0
+	})
 
 	return t.Execute(res, data)
 }
 
-// format formats bytes integer to human readable string.
+// FormatSize formats bytes integer to human readable string.
 // For example, 31323 bytes will return 30.59KB.
-func format(b int64) string {
+func FormatSize(b int64) string {
 	multiple := ""
 	value := float64(b)
 
@@ -364,8 +311,9 @@ func format(b int64) string {
 	case b == 0:
 		return "0"
 	default:
-		return strconv.FormatInt(b, 10) + "B"
+		return strconv.FormatInt(b, 10) + " B"
 	}
 
-	return fmt.Sprintf("%.2f%s", value, multiple)
+	// len("1023.99 TB") = 10
+	return string(append(append(strconv.AppendFloat(make([]byte, 0, 10), value, 'f', 2, 64), ' '), multiple...))
 }

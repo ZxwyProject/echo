@@ -153,13 +153,22 @@ func (config CORSConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 		config.AllowMethods = []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodPost, http.MethodDelete}
 	}
 
-	allowMethods := strings.Join(config.AllowMethods, ",")
-	allowHeaders := strings.Join(config.AllowHeaders, ",")
-	exposeHeaders := strings.Join(config.ExposeHeaders, ",")
+	var allowMethods, allowHeaders, exposeHeaders, maxAge, allowCredentials []string
 
-	maxAge := "0"
+	allowMethods = []string{strings.Join(config.AllowMethods, ",")}
+
+	if len(config.AllowHeaders) != 0 {
+		allowHeaders = []string{strings.Join(config.AllowHeaders, ",")}
+	}
+	if len(config.ExposeHeaders) != 0 {
+		exposeHeaders = []string{strings.Join(config.ExposeHeaders, ",")}
+	}
+
 	if config.MaxAge > 0 {
-		maxAge = strconv.Itoa(config.MaxAge)
+		maxAge = []string{strconv.Itoa(config.MaxAge)}
+	}
+	if config.AllowCredentials {
+		allowCredentials = []string{"true"}
 	}
 
 	allowOriginFunc := config.UnsafeAllowOriginFunc
@@ -190,10 +199,9 @@ func (config CORSConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			}
 
 			req := c.Request()
-			res := c.Response()
-			origin := req.Header.Get(echo.HeaderOrigin)
+			header := c.Response().Header()
 
-			res.Header().Add(echo.HeaderVary, echo.HeaderOrigin)
+			header[echo.HeaderVary] = append(header[echo.HeaderVary], echo.HeaderOrigin)
 
 			// Preflight request is an OPTIONS request, using three HTTP request headers: Access-Control-Request-Method,
 			// Access-Control-Request-Headers, and the Origin header. See: https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request
@@ -205,24 +213,25 @@ func (config CORSConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			// middlewares by calling next(c).
 			// But we still want to send `Allow` header as response in case of Non-CORS OPTIONS request as router default
 			// handler does.
-			routerAllowMethods := ""
+			var routerAllowMethods []string
 			if preflight {
 				tmpAllowMethods, ok := c.Get(echo.ContextKeyHeaderAllow).(string)
 				if ok && tmpAllowMethods != "" {
-					routerAllowMethods = tmpAllowMethods
-					c.Response().Header().Set(echo.HeaderAllow, routerAllowMethods)
+					routerAllowMethods = []string{tmpAllowMethods}
+					header[echo.HeaderAllow] = routerAllowMethods
 				}
 			}
 
 			// No Origin provided. This is (probably) not request from actual browser - proceed executing middleware chain
-			if origin == "" {
+			origin := req.Header[echo.HeaderOrigin]
+			if len(origin) == 0 || origin[0] == "" {
 				if preflight { // req.Method=OPTIONS
 					return c.NoContent(http.StatusNoContent)
 				}
 				return next(c) // let non-browser calls through
 			}
 
-			allowedOrigin, allowed, err := allowOriginFunc(c, origin)
+			allowedOrigin, allowed, err := allowOriginFunc(c, origin[0])
 			if err != nil {
 				return err
 			}
@@ -244,15 +253,15 @@ func (config CORSConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 
 			// Origin existed and was allowed
 
-			res.Header().Set(echo.HeaderAccessControlAllowOrigin, allowedOrigin)
-			if config.AllowCredentials {
-				res.Header().Set(echo.HeaderAccessControlAllowCredentials, "true")
+			header[echo.HeaderAccessControlAllowOrigin] = []string{allowedOrigin}
+			if allowCredentials != nil {
+				header[echo.HeaderAccessControlAllowCredentials] = allowCredentials
 			}
 
 			// Simple request will be let though
 			if !preflight {
-				if exposeHeaders != "" {
-					res.Header().Set(echo.HeaderAccessControlExposeHeaders, exposeHeaders)
+				if exposeHeaders != nil {
+					header[echo.HeaderAccessControlExposeHeaders] = exposeHeaders
 				}
 				return next(c)
 			}
@@ -261,25 +270,27 @@ func (config CORSConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			// Preflight will end with c.NoContent(http.StatusNoContent) as we do not know if
 			// at the end of handler chain is actual OPTIONS route or 404/405 route which
 			// response code will confuse browsers
-			res.Header().Add(echo.HeaderVary, echo.HeaderAccessControlRequestMethod)
-			res.Header().Add(echo.HeaderVary, echo.HeaderAccessControlRequestHeaders)
+			header[echo.HeaderVary] = append(header[echo.HeaderVary],
+				echo.HeaderAccessControlRequestMethod,
+				echo.HeaderAccessControlRequestHeaders,
+			)
 
-			if !hasCustomAllowMethods && routerAllowMethods != "" {
-				res.Header().Set(echo.HeaderAccessControlAllowMethods, routerAllowMethods)
+			if !hasCustomAllowMethods && routerAllowMethods != nil {
+				header[echo.HeaderAccessControlAllowMethods] = routerAllowMethods
 			} else {
-				res.Header().Set(echo.HeaderAccessControlAllowMethods, allowMethods)
+				header[echo.HeaderAccessControlAllowMethods] = allowMethods
 			}
 
-			if allowHeaders != "" {
-				res.Header().Set(echo.HeaderAccessControlAllowHeaders, allowHeaders)
+			if allowHeaders != nil {
+				header[echo.HeaderAccessControlAllowHeaders] = allowHeaders
 			} else {
-				h := req.Header.Get(echo.HeaderAccessControlRequestHeaders)
-				if h != "" {
-					res.Header().Set(echo.HeaderAccessControlAllowHeaders, h)
+				h := req.Header[echo.HeaderAccessControlRequestHeaders]
+				if len(h) != 0 && h[0] != "" {
+					header[echo.HeaderAccessControlAllowHeaders] = h
 				}
 			}
-			if config.MaxAge != 0 {
-				res.Header().Set(echo.HeaderAccessControlMaxAge, maxAge)
+			if maxAge != nil {
+				header[echo.HeaderAccessControlMaxAge] = maxAge
 			}
 			return c.NoContent(http.StatusNoContent)
 		}

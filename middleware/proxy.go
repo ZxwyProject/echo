@@ -346,18 +346,21 @@ func (config ProxyConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			if err := rewriteURL(config.RegexRewrite, req); err != nil {
 				return config.ErrorHandler(c, err)
 			}
+			reqHeader := req.Header
 
 			// Fix header
 			// Basically it's not good practice to unconditionally pass incoming x-real-ip header to upstream.
 			// However, for backward compatibility, legacy behavior is preserved unless you configure Echo#IPExtractor.
-			if req.Header.Get(echo.HeaderXRealIP) == "" || c.Echo().IPExtractor != nil {
-				req.Header.Set(echo.HeaderXRealIP, c.RealIP())
+			if h := reqHeader[echo.HeaderXRealIP]; len(h) == 0 || h[0] == "" || c.Echo().IPExtractor != nil {
+				reqHeader[echo.HeaderXRealIP] = []string{c.RealIP()}
 			}
-			if req.Header.Get(echo.HeaderXForwardedProto) == "" {
-				req.Header.Set(echo.HeaderXForwardedProto, c.Scheme())
+			if h := reqHeader[echo.HeaderXForwardedProto]; len(h) == 0 || h[0] == "" {
+				reqHeader[echo.HeaderXForwardedProto] = []string{c.Scheme()}
 			}
-			if c.IsWebSocket() && req.Header.Get(echo.HeaderXForwardedFor) == "" { // For HTTP, it is automatically set by Go HTTP reverse proxy.
-				req.Header.Set(echo.HeaderXForwardedFor, c.RealIP())
+			if c.IsWebSocket() { // For HTTP, it is automatically set by Go HTTP reverse proxy.
+				if h := reqHeader[echo.HeaderXForwardedFor]; len(h) == 0 || h[0] == "" {
+					reqHeader[echo.HeaderXForwardedFor] = []string{c.RealIP()}
+				}
 			}
 
 			retries := config.RetryCount

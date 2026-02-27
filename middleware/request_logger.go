@@ -235,11 +235,7 @@ type RequestLoggerValues struct {
 
 // RequestLoggerWithConfig returns a RequestLogger middleware with config.
 func RequestLoggerWithConfig(config RequestLoggerConfig) echo.MiddlewareFunc {
-	mw, err := config.ToMiddleware()
-	if err != nil {
-		panic(err)
-	}
-	return mw
+	return toMiddlewareOrPanic(config)
 }
 
 // ToMiddleware converts RequestLoggerConfig into middleware or returns an error for invalid configuration.
@@ -304,7 +300,14 @@ func (config RequestLoggerConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 				v.Method = req.Method
 			}
 			if config.LogURI {
-				v.URI = req.RequestURI
+				// v.URI = req.RequestURI
+				p := req.URL.Path
+				q := req.URL.RawQuery
+				if q != "" {
+					v.URI = p + "?" + q
+				} else {
+					v.URI = p
+				}
 			}
 			if config.LogURIPath {
 				p := req.URL.Path
@@ -317,11 +320,15 @@ func (config RequestLoggerConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 				v.RoutePath = c.Path()
 			}
 			if config.LogRequestID {
-				id := req.Header.Get(echo.HeaderXRequestID)
-				if id == "" {
-					id = res.Header().Get(echo.HeaderXRequestID)
+				id := req.Header[echo.HeaderXRequestID]
+				if len(id) != 0 && id[0] != "" {
+					v.RequestID = id[0]
+				} else {
+					id = res.Header()[echo.HeaderXRequestID]
+					if len(id) != 0 && id[0] != "" {
+						v.RequestID = id[0]
+					}
 				}
-				v.RequestID = id
 			}
 			if config.LogReferer {
 				v.Referer = req.Referer()
@@ -347,7 +354,9 @@ func (config RequestLoggerConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 				v.Error = err
 			}
 			if config.LogContentLength {
-				v.ContentLength = req.Header.Get(echo.HeaderContentLength)
+				if h := req.Header[echo.HeaderContentLength]; len(h) != 0 {
+					v.ContentLength = h[0]
+				}
 			}
 			if logHeaders {
 				v.Headers = map[string][]string{}

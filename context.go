@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/ZxwyProject/echo/v5/patch"
 )
 
 const (
@@ -119,9 +121,12 @@ func (c *Context) Reset(r *http.Request, w http.ResponseWriter) {
 }
 
 func (c *Context) writeContentType(value string) {
+	c.writeContentTypeRaw([]string{value})
+}
+func (c *Context) writeContentTypeRaw(value []string) {
 	header := c.response.Header()
-	if header.Get(HeaderContentType) == "" {
-		header.Set(HeaderContentType, value)
+	if _, ok := header[HeaderContentType]; !ok {
+		header[HeaderContentType] = value
 	}
 }
 
@@ -153,9 +158,11 @@ func (c *Context) IsTLS() bool {
 
 // IsWebSocket returns true if HTTP connection is WebSocket otherwise false.
 func (c *Context) IsWebSocket() bool {
-	upgrade := c.request.Header.Get(HeaderUpgrade)
-	connection := c.request.Header.Get(HeaderConnection)
-	return strings.EqualFold(upgrade, "websocket") && strings.Contains(strings.ToLower(connection), "upgrade")
+	upgrade := c.request.Header[HeaderUpgrade]
+	connection := c.request.Header[HeaderConnection]
+
+	return len(upgrade) != 0 && len(connection) != 0 &&
+		strings.EqualFold(upgrade[0], "websocket") && strings.Contains(strings.ToLower(connection[0]), "upgrade")
 }
 
 // Scheme returns the HTTP protocol scheme, `http` or `https`.
@@ -165,17 +172,17 @@ func (c *Context) Scheme() string {
 	if c.IsTLS() {
 		return "https"
 	}
-	if scheme := c.request.Header.Get(HeaderXForwardedProto); scheme != "" {
-		return scheme
+	if scheme := c.request.Header[HeaderXForwardedProto]; len(scheme) != 0 && scheme[0] != "" {
+		return scheme[0]
 	}
-	if scheme := c.request.Header.Get(HeaderXForwardedProtocol); scheme != "" {
-		return scheme
+	if scheme := c.request.Header[HeaderXForwardedProtocol]; len(scheme) != 0 && scheme[0] != "" {
+		return scheme[0]
 	}
-	if ssl := c.request.Header.Get(HeaderXForwardedSsl); ssl == "on" {
+	if ssl := c.request.Header[HeaderXForwardedSsl]; len(ssl) != 0 && ssl[0] == "on" {
 		return "https"
 	}
-	if scheme := c.request.Header.Get(HeaderXUrlScheme); scheme != "" {
-		return scheme
+	if scheme := c.request.Header[HeaderXUrlScheme]; len(scheme) != 0 && scheme[0] != "" {
+		return scheme[0]
 	}
 	return "http"
 }
@@ -188,18 +195,18 @@ func (c *Context) RealIP() string {
 		return c.echo.IPExtractor(c.request)
 	}
 	// Fall back to legacy behavior
-	if ip := c.request.Header.Get(HeaderXForwardedFor); ip != "" {
-		i := strings.IndexAny(ip, ",")
+	if h := c.request.Header[HeaderXForwardedFor]; len(h) != 0 && h[0] != "" {
+		i := strings.IndexAny(h[0], ",")
 		if i > 0 {
-			xffip := strings.TrimSpace(ip[:i])
+			xffip := strings.TrimSpace(h[0][:i])
 			xffip = strings.TrimPrefix(xffip, "[")
 			xffip = strings.TrimSuffix(xffip, "]")
 			return xffip
 		}
-		return ip
+		return h[0]
 	}
-	if ip := c.request.Header.Get(HeaderXRealIP); ip != "" {
-		ip = strings.TrimPrefix(ip, "[")
+	if h := c.request.Header[HeaderXRealIP]; len(h) != 0 && h[0] != "" {
+		ip := strings.TrimPrefix(h[0], "[")
 		ip = strings.TrimSuffix(ip, "]")
 		return ip
 	}
@@ -286,10 +293,7 @@ func (c *Context) setPathValues(pv *PathValues) {
 
 // QueryParam returns the query param for the provided name.
 func (c *Context) QueryParam(name string) string {
-	if c.query == nil {
-		c.query = c.request.URL.Query()
-	}
-	return c.query.Get(name)
+	return c.QueryParams().Get(name)
 }
 
 // QueryParamOr returns the query param or default value for the provided name.
@@ -333,7 +337,7 @@ func (c *Context) FormValueOr(name, defaultValue string) string {
 
 // FormValues returns the form field values as `url.Values`.
 func (c *Context) FormValues() (url.Values, error) {
-	if strings.HasPrefix(c.request.Header.Get(HeaderContentType), MIMEMultipartForm) {
+	if h := c.request.Header[HeaderContentType]; len(h) != 0 && strings.HasPrefix(h[0], MIMEMultipartForm) {
 		if err := c.request.ParseMultipartForm(c.formParseMaxMemory); err != nil {
 			return nil, err
 		}
@@ -434,36 +438,36 @@ func (c *Context) Render(code int, name string, data any) (err error) {
 
 // HTML sends an HTTP response with status code.
 func (c *Context) HTML(code int, html string) (err error) {
-	return c.HTMLBlob(code, []byte(html))
+	return c.HTMLBlob(code, patch.StringToBytes(html))
 }
 
 // HTMLBlob sends an HTTP blob response with status code.
 func (c *Context) HTMLBlob(code int, b []byte) (err error) {
-	return c.Blob(code, MIMETextHTMLCharsetUTF8, b)
+	return c.BlobRaw(code, MIMETextHTMLCharsetUTF8Val, b)
 }
 
 // String sends a string response with status code.
 func (c *Context) String(code int, s string) (err error) {
-	return c.Blob(code, MIMETextPlainCharsetUTF8, []byte(s))
+	return c.BlobRaw(code, MIMETextPlainCharsetUTF8Val, patch.StringToBytes(s))
 }
 
 func (c *Context) jsonPBlob(code int, callback string, i any) (err error) {
-	c.writeContentType(MIMEApplicationJavaScriptCharsetUTF8)
+	c.writeContentTypeRaw(MIMEApplicationJavaScriptCharsetUTF8Val)
 	c.response.WriteHeader(code)
-	if _, err = c.response.Write([]byte(callback + "(")); err != nil {
+	if _, err = c.response.Write(patch.StringToBytes(callback + "(")); err != nil {
 		return
 	}
 	if err = c.echo.JSONSerializer.Serialize(c, i, ""); err != nil {
 		return
 	}
-	if _, err = c.response.Write([]byte(");")); err != nil {
+	if _, err = c.response.Write(patch.StringToBytes(");")); err != nil {
 		return
 	}
 	return
 }
 
 func (c *Context) json(code int, i any, indent string) error {
-	c.writeContentType(MIMEApplicationJSON)
+	c.writeContentTypeRaw(MIMEApplicationJSONVal)
 
 	// as JSONSerializer.Serialize can fail, and in that case we need to delay sending status code to the client until
 	// (global) error handler decides correct status code for the error to be sent to the client.
@@ -491,7 +495,7 @@ func (c *Context) JSONPretty(code int, i any, indent string) (err error) {
 
 // JSONBlob sends a JSON blob response with status code.
 func (c *Context) JSONBlob(code int, b []byte) (err error) {
-	return c.Blob(code, MIMEApplicationJSON, b)
+	return c.BlobRaw(code, MIMEApplicationJSONVal, b)
 }
 
 // JSONP sends a JSONP response with status code. It uses `callback` to construct
@@ -503,26 +507,26 @@ func (c *Context) JSONP(code int, callback string, i any) (err error) {
 // JSONPBlob sends a JSONP blob response with status code. It uses `callback`
 // to construct the JSONP payload.
 func (c *Context) JSONPBlob(code int, callback string, b []byte) (err error) {
-	c.writeContentType(MIMEApplicationJavaScriptCharsetUTF8)
+	c.writeContentTypeRaw(MIMEApplicationJavaScriptCharsetUTF8Val)
 	c.response.WriteHeader(code)
-	if _, err = c.response.Write([]byte(callback + "(")); err != nil {
+	if _, err = c.response.Write(patch.StringToBytes(callback + "(")); err != nil {
 		return
 	}
 	if _, err = c.response.Write(b); err != nil {
 		return
 	}
-	_, err = c.response.Write([]byte(");"))
+	_, err = c.response.Write(patch.StringToBytes(");"))
 	return
 }
 
 func (c *Context) xml(code int, i any, indent string) (err error) {
-	c.writeContentType(MIMEApplicationXMLCharsetUTF8)
+	c.writeContentTypeRaw(MIMEApplicationXMLCharsetUTF8Val)
 	c.response.WriteHeader(code)
 	enc := xml.NewEncoder(c.response)
 	if indent != "" {
 		enc.Indent("", indent)
 	}
-	if _, err = c.response.Write([]byte(xml.Header)); err != nil {
+	if _, err = c.response.Write(patch.StringToBytes(xml.Header)); err != nil {
 		return
 	}
 	return enc.Encode(i)
@@ -540,9 +544,9 @@ func (c *Context) XMLPretty(code int, i any, indent string) (err error) {
 
 // XMLBlob sends an XML blob response with status code.
 func (c *Context) XMLBlob(code int, b []byte) (err error) {
-	c.writeContentType(MIMEApplicationXMLCharsetUTF8)
+	c.writeContentTypeRaw(MIMEApplicationXMLCharsetUTF8Val)
 	c.response.WriteHeader(code)
-	if _, err = c.response.Write([]byte(xml.Header)); err != nil {
+	if _, err = c.response.Write(patch.StringToBytes(xml.Header)); err != nil {
 		return
 	}
 	_, err = c.response.Write(b)
@@ -551,7 +555,10 @@ func (c *Context) XMLBlob(code int, b []byte) (err error) {
 
 // Blob sends a blob response with status code and content type.
 func (c *Context) Blob(code int, contentType string, b []byte) (err error) {
-	c.writeContentType(contentType)
+	return c.BlobRaw(code, []string{contentType}, b)
+}
+func (c *Context) BlobRaw(code int, contentType []string, b []byte) (err error) {
+	c.writeContentTypeRaw(contentType)
 	c.response.WriteHeader(code)
 	_, err = c.response.Write(b)
 	return
@@ -620,7 +627,9 @@ func (c *Context) Inline(file, name string) error {
 var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
 
 func (c *Context) contentDisposition(file, name, dispositionType string) error {
-	c.response.Header().Set(HeaderContentDisposition, fmt.Sprintf(`%s; filename="%s"`, dispositionType, quoteEscaper.Replace(name)))
+	c.response.Header()[HeaderContentDisposition] = []string{
+		fmt.Sprintf(`%s; filename="%s"`, dispositionType, quoteEscaper.Replace(name)),
+	}
 	return c.File(file)
 }
 
@@ -635,7 +644,7 @@ func (c *Context) Redirect(code int, url string) error {
 	if code < 300 || code > 308 {
 		return ErrInvalidRedirectCode
 	}
-	c.response.Header().Set(HeaderLocation, url)
+	c.response.Header()[HeaderLocation] = []string{url}
 	c.response.WriteHeader(code)
 	return nil
 }
@@ -656,4 +665,9 @@ func (c *Context) SetLogger(logger *slog.Logger) {
 // Echo returns the `Echo` instance.
 func (c *Context) Echo() *Echo {
 	return c.echo
+}
+
+// Flush implements the [http.Flusher] interface to allow an HTTP handler to flush buffered data to the client.
+func (c *Context) Flush() {
+	c.orgResponse.Flush()
 }

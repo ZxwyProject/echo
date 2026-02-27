@@ -82,7 +82,7 @@ func (config DecompressConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 				return next(c)
 			}
 
-			if c.Request().Header.Get(echo.HeaderContentEncoding) != GZIPEncoding {
+			if h := c.Request().Header[echo.HeaderContentEncoding]; len(h) == 0 || h[0] != GZIPEncoding {
 				return next(c)
 			}
 

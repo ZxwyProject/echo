@@ -21,6 +21,10 @@ const (
 	gzipScheme = "gzip"
 )
 
+var (
+	gzipSchemeVal = []string{gzipScheme}
+)
+
 // GzipConfig defines the config for Gzip middleware.
 type GzipConfig struct {
 	// Skipper defines a function to skip middleware.
@@ -90,8 +94,11 @@ func (config GzipConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			}
 
 			res := c.Response()
-			res.Header().Add(echo.HeaderVary, echo.HeaderAcceptEncoding)
-			if strings.Contains(c.Request().Header.Get(echo.HeaderAcceptEncoding), gzipScheme) {
+			resHeader := res.Header()
+
+			resHeader[echo.HeaderVary] = append(resHeader[echo.HeaderVary], echo.HeaderAcceptEncoding)
+
+			if h := c.Request().Header[echo.HeaderAcceptEncoding]; len(h) != 0 && strings.Contains(h[0], gzipScheme) {
 				i := pool.Get()
 				w, ok := i.(*gzip.Writer)
 				if !ok {
@@ -114,8 +121,8 @@ func (config GzipConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 					// a) handler response had only response code and no response body (ala 404 or redirects etc). Response code need to be written now.
 					// b) body is shorter than our minimum length threshold and being buffered currently and needs to be written
 					if !grw.wroteBody {
-						if res.Header().Get(echo.HeaderContentEncoding) == gzipScheme {
-							res.Header().Del(echo.HeaderContentEncoding)
+						if h := resHeader[echo.HeaderContentEncoding]; len(h) != 0 && h[0] == gzipScheme {
+							delete(resHeader, echo.HeaderContentEncoding)
 						}
 						if grw.wroteHeader {
 							rw.WriteHeader(grw.code)
@@ -145,7 +152,7 @@ func (config GzipConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 }
 
 func (w *gzipResponseWriter) WriteHeader(code int) {
-	w.Header().Del(echo.HeaderContentLength) // Issue #444
+	delete(w.Header(), echo.HeaderContentLength) // Issue #444
 
 	w.wroteHeader = true
 
@@ -154,8 +161,9 @@ func (w *gzipResponseWriter) WriteHeader(code int) {
 }
 
 func (w *gzipResponseWriter) Write(b []byte) (int, error) {
-	if w.Header().Get(echo.HeaderContentType) == "" {
-		w.Header().Set(echo.HeaderContentType, http.DetectContentType(b))
+	header := w.Header()
+	if _, ok := header[echo.HeaderContentType]; !ok {
+		header[echo.HeaderContentType] = []string{http.DetectContentType(b)}
 	}
 	w.wroteBody = true
 
@@ -166,7 +174,7 @@ func (w *gzipResponseWriter) Write(b []byte) (int, error) {
 			w.minLengthExceeded = true
 
 			// The minimum length is exceeded, add Content-Encoding header and write the header
-			w.Header().Set(echo.HeaderContentEncoding, gzipScheme) // Issue #806
+			header[echo.HeaderContentEncoding] = gzipSchemeVal // Issue #806
 			if w.wroteHeader {
 				w.ResponseWriter.WriteHeader(w.code)
 			}
@@ -184,7 +192,7 @@ func (w *gzipResponseWriter) Flush() {
 	if !w.minLengthExceeded {
 		// Enforce compression because we will not know how much more data will come
 		w.minLengthExceeded = true
-		w.Header().Set(echo.HeaderContentEncoding, gzipScheme) // Issue #806
+		w.Header()[echo.HeaderContentEncoding] = gzipSchemeVal // Issue #806
 		if w.wroteHeader {
 			w.ResponseWriter.WriteHeader(w.code)
 		}

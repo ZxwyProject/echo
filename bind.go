@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ZxwyProject/echo/v5/patch"
 )
 
 // Binder is the interface that wraps the Bind method.
@@ -70,7 +72,11 @@ func BindBody(c *Context, target any) (err error) {
 	}
 
 	// mediatype is found like `mime.ParseMediaType()` does it
-	base, _, _ := strings.Cut(req.Header.Get(HeaderContentType), ";")
+	h := req.Header[HeaderContentType]
+	if len(h) == 0 || h[0] == "" {
+		return &HTTPError{Code: http.StatusUnsupportedMediaType}
+	}
+	base, _, _ := strings.Cut(h[0], ";")
 	mediatype := strings.TrimSpace(base)
 
 	switch mediatype {
@@ -374,7 +380,7 @@ func unmarshalInputToField(valueKind reflect.Kind, val string, field reflect.Val
 	case BindUnmarshaler:
 		return true, unmarshaler.UnmarshalParam(val)
 	case encoding.TextUnmarshaler:
-		return true, unmarshaler.UnmarshalText([]byte(val))
+		return true, unmarshaler.UnmarshalText(patch.StringToBytes(val))
 	}
 
 	return false, nil
